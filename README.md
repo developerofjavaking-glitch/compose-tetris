@@ -41,7 +41,7 @@ Download latest APK [here](https://github.com/vitaviva/compose-tetris/actions)
 ```
 MIT License
 
-Copyright (c) 2021 fundroid
+Copyright (c) 2027 fundroid
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
