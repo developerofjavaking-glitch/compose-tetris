@@ -1,18 +1,15 @@
 package com.jetgame.tetris.logic
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
-import android.media.AudioManager
+import android.media.AudioAttributes
 import android.media.SoundPool
-import android.view.View
-import android.view.Window
 import android.view.WindowManager
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.view.WindowCompat
 import com.jetgame.tetris.R
 
 
@@ -56,39 +53,50 @@ object StatusBarUtil {
         with(activity) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            val option = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            val vis = window.decorView.systemUiVisibility
-            window.decorView.systemUiVisibility = option or vis
-            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.statusBarColor = 0xffefcc19.toInt()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = 0xffefcc19.toInt()
+            WindowCompat.getInsetsController(window, window.decorView)?.apply {
+                isAppearanceLightStatusBars = true
+                isAppearanceLightNavigationBars = true
+            }
         }
     }
 }
 
-@SuppressLint("StaticFieldLeak")
 object SoundUtil {
 
-    private var _context: Context? = null
-    private val sp: SoundPool by lazy {
-        SoundPool.Builder().setMaxStreams(4).setMaxStreams(AudioManager.STREAM_MUSIC).build()
-    }
+    private var sp: SoundPool? = null
     private val _map = mutableMapOf<SoundType, Int>()
 
     fun init(context: Context) {
-        _context = context
+        release()
+        val appContext = context.applicationContext
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val soundPool = SoundPool.Builder()
+            .setMaxStreams(4)
+            .setAudioAttributes(audioAttributes)
+            .build()
+        sp = soundPool
         Sounds.forEach {
-            _map[it] = sp.load(_context, it.res, 1)
+            _map[it] = soundPool.load(appContext, it.res, 1)
         }
     }
 
     fun release() {
-        _context = null
-        sp.release()
+        _map.clear()
+        sp?.release()
+        sp = null
     }
-
 
     fun play(isMute: Boolean, sound: SoundType) {
         if (!isMute) {
-            sp.play(requireNotNull(_map[sound]), 1f, 1f, 0, 0, 1f)
+            val soundId = _map[sound] ?: return
+            sp?.play(soundId, 1f, 1f, 0, 0, 1f)
         }
     }
 

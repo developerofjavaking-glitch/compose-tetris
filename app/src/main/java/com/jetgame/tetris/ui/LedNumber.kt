@@ -28,9 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.jetgame.tetris.logic.LedFontFamily
 import com.jetgame.tetris.ui.theme.BrickMatrix
 import com.jetgame.tetris.ui.theme.BrickSpirit
-import java.text.DateFormat
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Locale
 import kotlin.math.roundToInt
 
 
@@ -48,10 +47,8 @@ fun LedClock(modifier: Modifier = Modifier) {
     var clock by remember { mutableStateOf(0 to 0) }
 
     DisposableEffect(key1 = animateValue.roundToInt()) {
-        @SuppressLint("SimpleDateFormat")
-        val dateFormat: DateFormat = SimpleDateFormat("H,m")
-        val (curHou, curMin) = dateFormat.format(Date()).split(",")
-        clock = curHou.toInt() to curMin.toInt()
+        val cal = Calendar.getInstance()
+        clock = cal.get(Calendar.HOUR_OF_DAY) to cal.get(Calendar.MINUTE)
         onDispose { }
     }
 
@@ -116,7 +113,7 @@ fun LedNumber(
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
-            val str = if (fillZero) String.format("%0${digits}d", num) else num.toString()
+            val str = if (fillZero) String.format(Locale.US, "%0${digits}d", num) else num.toString()
             str.iterator().forEach {
                 Text(
                     it.toString(),

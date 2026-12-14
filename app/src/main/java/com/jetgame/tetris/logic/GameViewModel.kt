@@ -6,199 +6,280 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jetgame.tetris.logic.Spirit.Companion.Empty
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.min
 
 
-class GameViewModel : ViewModel() {
+class GameViewModel internal constructor(
+    private val playSound: (Boolean, SoundType) -> Unit
+) : ViewModel() {
+
+    constructor() : this({ isMute, sound -> SoundUtil.play(isMute, sound) })
 
     private val _viewState: MutableState<ViewState> = mutableStateOf(ViewState())
-    val viewState : State<ViewState> = _viewState
+    val viewState: State<ViewState> = _viewState
 
+    private val stateMutex = Mutex()
+    private var animationJob: Job? = null
 
-    fun dispatch(action: Action) =
-        reduce(viewState.value, action)
-
-
-    private fun reduce(state: ViewState, action: Action) {
+    fun dispatch(action: Action) {
         viewModelScope.launch {
-            withContext(Dispatchers.Default) {
-
-                emit(when (action) {
-                    Action.Reset -> run {
-                        if (state.gameStatus == GameStatus.Onboard || state.gameStatus == GameStatus.GameOver)
-                            return@run ViewState(
-                                gameStatus = GameStatus.Running,
-                                isMute = state.isMute
-                            )
-                        state.copy(
-                            gameStatus = GameStatus.ScreenClearing
-                        ).also {
-                            launch {
-                                clearScreen(state = state)
-                                emit(
-                                    ViewState(
-                                        gameStatus = GameStatus.Onboard,
-                                        isMute = state.isMute
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    Action.Pause -> if (state.isRuning) {
-                        state.copy(gameStatus = GameStatus.Paused)
-                    } else state
-
-                    Action.Resume ->
-                        if (state.isPaused) {
-                            state.copy(gameStatus = GameStatus.Running)
-                        } else state
-
-                    is Action.Move -> run {
-                        if (!state.isRuning) return@run state
-                        SoundUtil.play(state.isMute, SoundType.Move)
-                        val offset = action.direction.toOffset()
-                        val spirit = state.spirit.moveBy(offset)
-                        if (spirit.isValidInMatrix(state.bricks, state.matrix)) {
-                            state.copy(spirit = spirit)
-                        } else {
-                            state
-                        }
-                    }
-
-                    Action.Rotate -> run {
-                        if (!state.isRuning) return@run state
-                        SoundUtil.play(state.isMute, SoundType.Rotate)
-                        val spirit = state.spirit.rotate().adjustOffset(state.matrix)
-                        if (spirit.isValidInMatrix(state.bricks, state.matrix)) {
-                            state.copy(spirit = spirit)
-                        } else {
-                            state
-                        }
-                    }
-
-                    Action.Drop -> run {
-                        if (!state.isRuning) return@run state
-                        SoundUtil.play(state.isMute, SoundType.Drop)
-                        var i = 0
-                        while (state.spirit.moveBy(0 to ++i)
-                                .isValidInMatrix(state.bricks, state.matrix)
-                        ) { //nothing to do
-                        }
-                        val spirit = state.spirit.moveBy(0 to i - 1)
-
-                        state.copy(spirit = spirit)
-                    }
-
-                    Action.GameTick -> run {
-                        if (!state.isRuning) return@run state
-
-                        //Spirit continue falling
-                        if (state.spirit != Empty) {
-                            val spirit = state.spirit.moveBy(Direction.Down.toOffset())
-                            if (spirit.isValidInMatrix(state.bricks, state.matrix)) {
-                                return@run state.copy(spirit = spirit)
-                            }
-                        }
-
-                        //GameOver
-                        if (!state.spirit.isValidInMatrix(state.bricks, state.matrix)) {
-                            return@run state.copy(
-                                gameStatus = GameStatus.ScreenClearing
-                            ).also {
-                                launch {
-                                    emit(
-                                        clearScreen(state = state).copy(gameStatus = GameStatus.GameOver)
-                                    )
-                                }
-                            }
-                        }
-
-                        //Next Spirit
-                        val (updatedBricks, clearedLines) = updateBricks(
-                            state.bricks,
-                            state.spirit,
-                            matrix = state.matrix
-                        )
-                        val (noClear, clearing, cleared) = updatedBricks
-                        val newState = state.copy(
-                            spirit = state.spiritNext,
-                            spiritReserve = (state.spiritReserve - state.spiritNext).takeIf { it.isNotEmpty() }
-                                ?: generateSpiritReverse(state.matrix),
-                            score = state.score + calculateScore(clearedLines) +
-                                    if (state.spirit != Empty) ScoreEverySpirit else 0,
-                            line = state.line + clearedLines
-                        )
-                        if (clearedLines != 0) {// has cleared lines
-                            SoundUtil.play(state.isMute, SoundType.Clean)
-                            state.copy(
-                                gameStatus = GameStatus.LineClearing
-                            ).also {
-                                launch {
-                                    //animate the clearing lines
-                                    repeat(5) {
-                                        emit(
-                                            state.copy(
-                                                gameStatus = GameStatus.LineClearing,
-                                                spirit = Empty,
-                                                bricks = if (it % 2 == 0) noClear else clearing
-                                            )
-                                        )
-                                        delay(100)
-                                    }
-                                    //delay emit new state
-                                    emit(
-                                        newState.copy(
-                                            bricks = cleared,
-                                            gameStatus = GameStatus.Running
-                                        )
-                                    )
-                                }
-                            }
-                        } else {
-                            newState.copy(bricks = noClear)
-                        }
-                    }
-
-                    Action.Mute -> state.copy(isMute = !state.isMute)
-
-                })
+            stateMutex.withLock {
+                val state = _viewState.value
+                val nextState = reduce(state, action)
+                emit(nextState)
             }
         }
-
     }
 
-    private suspend fun clearScreen(state: ViewState): ViewState {
-        SoundUtil.play(state.isMute, SoundType.Start)
-        val xRange = 0 until state.matrix.first
-        var newState = state
+    private fun reduce(state: ViewState, action: Action): ViewState {
+        return when (action) {
+            Action.Reset -> {
+                when (state.gameStatus) {
+                    GameStatus.ScreenClearing -> state
+                    GameStatus.Onboard, GameStatus.GameOver -> {
+                        animationJob?.cancel()
+                        playSound(state.isMute, SoundType.Start)
+                        val reserve = generateSpiritReverse(state.matrix)
+                        ViewState(
+                            spirit = reserve.first(),
+                            spiritReserve = reserve.drop(1),
+                            matrix = state.matrix,
+                            gameStatus = GameStatus.Running,
+                            isMute = state.isMute
+                        )
+                    }
+                    else -> {
+                        startClearScreen(
+                            state = state.copy(spirit = Empty),
+                            targetStatus = GameStatus.Onboard,
+                            resetScore = true
+                        )
+                    }
+                }
+            }
 
-        (state.matrix.second downTo 0).forEach { y ->
-            emit(
-                state.copy(
-                    gameStatus = GameStatus.ScreenClearing,
-                    bricks = state.bricks + Brick.of(
-                        xRange, y until state.matrix.second
+            Action.Pause -> {
+                if (state.isRuning) state.copy(gameStatus = GameStatus.Paused) else state
+            }
+
+            Action.Resume -> {
+                if (state.isPaused) state.copy(gameStatus = GameStatus.Running) else state
+            }
+
+            is Action.Move -> {
+                if (!state.isRuning || state.spirit == Empty) return state
+                val offset = action.direction.toOffset()
+                val spirit = state.spirit.moveBy(offset)
+                if (spirit.isValidInMatrix(state.bricks, state.matrix)) {
+                    playSound(state.isMute, SoundType.Move)
+                    state.copy(spirit = spirit)
+                } else {
+                    state
+                }
+            }
+
+            Action.Rotate -> {
+                if (!state.isRuning || state.spirit == Empty) return state
+                val rotated = state.spirit.rotate()
+                if (rotated == state.spirit) return state
+                val spirit = rotated.adjustOffset(state.matrix)
+                if (spirit.isValidInMatrix(state.bricks, state.matrix)) {
+                    playSound(state.isMute, SoundType.Rotate)
+                    state.copy(spirit = spirit)
+                } else {
+                    state
+                }
+            }
+
+            Action.Drop -> {
+                if (!state.isRuning || state.spirit == Empty) return state
+                playSound(state.isMute, SoundType.Drop)
+                var i = 0
+                while (state.spirit.moveBy(0 to ++i).isValidInMatrix(state.bricks, state.matrix)) {
+                    // Find lowest valid position
+                }
+                val droppedSpirit = state.spirit.moveBy(0 to i - 1)
+                lockSpiritAndAdvance(state.copy(spirit = droppedSpirit))
+            }
+
+            Action.GameTick -> {
+                if (!state.isRuning) return state
+
+                if (state.spirit == Empty) {
+                    val reserve = state.spiritReserve.takeIf { it.isNotEmpty() }
+                        ?: generateSpiritReverse(state.matrix)
+                    val next = reserve.first()
+                    return if (next.isValidInMatrix(state.bricks, state.matrix)) {
+                        state.copy(spirit = next, spiritReserve = reserve.drop(1))
+                    } else {
+                        startClearScreen(
+                            state = state.copy(spirit = Empty),
+                            targetStatus = GameStatus.GameOver,
+                            resetScore = false
+                        )
+                    }
+                }
+
+                // Spirit continues falling
+                val fallingSpirit = state.spirit.moveBy(Direction.Down.toOffset())
+                if (fallingSpirit.isValidInMatrix(state.bricks, state.matrix)) {
+                    return state.copy(spirit = fallingSpirit)
+                }
+
+                // Spirit cannot move down further: lock or trigger GameOver
+                lockSpiritAndAdvance(state)
+            }
+
+            Action.Mute -> state.copy(isMute = !state.isMute)
+        }
+    }
+
+    private fun lockSpiritAndAdvance(state: ViewState): ViewState {
+        if (!state.spirit.isValidInMatrix(state.bricks, state.matrix) ||
+            state.spirit.location.any { it.y < 0 }
+        ) {
+            return startClearScreen(
+                state = state.copy(spirit = Empty),
+                targetStatus = GameStatus.GameOver,
+                resetScore = false
+            )
+        }
+
+        val (updatedBricks, clearedLines) = updateBricks(
+            state.bricks,
+            state.spirit,
+            matrix = state.matrix
+        )
+        val (noClear, clearing, cleared) = updatedBricks
+        val remainingReserve = state.spiritReserve - state.spiritNext
+        val nextReserve = remainingReserve.takeIf { it.isNotEmpty() }
+            ?: generateSpiritReverse(state.matrix)
+        val nextSpirit = state.spiritNext.takeIf { it != Empty } ?: nextReserve.first()
+        val finalReserve = if (state.spiritNext != Empty) nextReserve else nextReserve.drop(1)
+
+        val newState = state.copy(
+            spirit = nextSpirit,
+            spiritReserve = finalReserve,
+            score = state.score + calculateScore(clearedLines) +
+                    if (state.spirit != Empty) ScoreEverySpirit else 0,
+            line = state.line + clearedLines
+        )
+
+        if (clearedLines != 0) {
+            playSound(state.isMute, SoundType.Clean)
+            animationJob?.cancel()
+            animationJob = viewModelScope.launch {
+                repeat(5) { step ->
+                    stateMutex.withLock {
+                        if (_viewState.value.gameStatus != GameStatus.LineClearing) return@launch
+                        emit(
+                            _viewState.value.copy(
+                                gameStatus = GameStatus.LineClearing,
+                                spirit = Empty,
+                                bricks = if (step % 2 == 0) noClear else clearing
+                            )
+                        )
+                    }
+                    delay(100)
+                }
+                stateMutex.withLock {
+                    val current = _viewState.value
+                    if (current.gameStatus != GameStatus.LineClearing) return@launch
+                    val settled = newState.copy(
+                        bricks = cleared,
+                        isMute = current.isMute
                     )
+                    if (nextSpirit.isValidInMatrix(cleared, settled.matrix)) {
+                        emit(settled.copy(gameStatus = GameStatus.Running))
+                    } else {
+                        emit(
+                            startClearScreen(
+                                state = settled.copy(spirit = Empty),
+                                targetStatus = GameStatus.GameOver,
+                                resetScore = false
+                            )
+                        )
+                    }
+                }
+            }
+            return state.copy(gameStatus = GameStatus.LineClearing)
+        }
+
+        return if (nextSpirit.isValidInMatrix(noClear, state.matrix)) {
+            newState.copy(bricks = noClear)
+        } else {
+            startClearScreen(
+                state = newState.copy(bricks = noClear, spirit = Empty),
+                targetStatus = GameStatus.GameOver,
+                resetScore = false
+            )
+        }
+    }
+
+    private fun startClearScreen(
+        state: ViewState,
+        targetStatus: GameStatus,
+        resetScore: Boolean
+    ): ViewState {
+        animationJob?.cancel()
+        playSound(state.isMute, SoundType.Start)
+        val xRange = 0 until state.matrix.first
+        val baseBricks = state.bricks
+        animationJob = viewModelScope.launch {
+            for (y in state.matrix.second downTo 0) {
+                stateMutex.withLock {
+                    val current = _viewState.value
+                    if (current.gameStatus != GameStatus.ScreenClearing) return@launch
+                    emit(
+                        current.copy(
+                            gameStatus = GameStatus.ScreenClearing,
+                            spirit = Empty,
+                            bricks = baseBricks + Brick.of(xRange, y until current.matrix.second)
+                        )
+                    )
+                }
+                delay(40)
+            }
+            for (y in 0..state.matrix.second) {
+                stateMutex.withLock {
+                    val current = _viewState.value
+                    if (current.gameStatus != GameStatus.ScreenClearing) return@launch
+                    emit(
+                        current.copy(
+                            gameStatus = GameStatus.ScreenClearing,
+                            bricks = Brick.of(xRange, y until current.matrix.second),
+                            spirit = Empty
+                        )
+                    )
+                }
+                delay(40)
+            }
+            stateMutex.withLock {
+                val current = _viewState.value
+                if (current.gameStatus != GameStatus.ScreenClearing) return@launch
+                emit(
+                    if (resetScore) {
+                        ViewState(
+                            matrix = current.matrix,
+                            gameStatus = targetStatus,
+                            isMute = current.isMute
+                        )
+                    } else {
+                        current.copy(
+                            bricks = emptyList(),
+                            spirit = Empty,
+                            gameStatus = targetStatus
+                        )
+                    }
                 )
-            )
-            delay(50)
+            }
         }
-        (0..state.matrix.second).forEach { y ->
-            emit(
-                state.copy(
-                    gameStatus = GameStatus.ScreenClearing,
-                    bricks = Brick.of(xRange, y until state.matrix.second),
-                    spirit = Empty
-                ).also { newState = it }
-            )
-            delay(50)
-        }
-        return newState
+        return state.copy(gameStatus = GameStatus.ScreenClearing, spirit = Empty)
     }
 
     private fun emit(state: ViewState) {

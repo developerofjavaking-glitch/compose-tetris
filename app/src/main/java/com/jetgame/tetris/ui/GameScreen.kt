@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,10 +52,8 @@ import com.jetgame.tetris.logic.SpiritType
 import com.jetgame.tetris.ui.theme.BrickMatrix
 import com.jetgame.tetris.ui.theme.BrickSpirit
 import com.jetgame.tetris.ui.theme.ScreenBackground
-import kotlinx.coroutines.ObsoleteCoroutinesApi
 import kotlin.math.min
 
-@ObsoleteCoroutinesApi
 @Composable
 fun GameScreen(modifier: Modifier = Modifier) {
 
@@ -85,7 +83,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
         ) {
 
             val brickSize = min(
-                size.width / viewState.matrix.first,
+                (size.width * 0.62f) / viewState.matrix.first,
                 size.height / viewState.matrix.second
             )
 
@@ -153,11 +151,16 @@ fun GameScoreboard(
                     .fillMaxWidth()
                     .align(Alignment.CenterHorizontally)
                     .padding(10.dp)
+                    .aspectRatio(NextMatrix.first.toFloat() / NextMatrix.second.toFloat())
             ) {
-                drawMatrix(brickSize, NextMatrix)
+                val nextBrickSize = min(
+                    size.width / NextMatrix.first,
+                    size.height / NextMatrix.second
+                )
+                drawMatrix(nextBrickSize, NextMatrix)
                 drawSpirit(
                     spirit.adjustOffset(NextMatrix),
-                    brickSize = brickSize, NextMatrix
+                    brickSize = nextBrickSize, NextMatrix
                 )
             }
 
@@ -197,28 +200,28 @@ private fun DrawScope.drawText(
         brickSize * matrix.first / 2,
         brickSize * matrix.second / 2
     )
-    val drawText = { text: String, size: Float ->
+    val drawText = { text: String, textSizePx: Float ->
 
         drawIntoCanvas {
             it.nativeCanvas.drawText(
                 text,
                 center.x,
-                center.y,
+                center.y + textSizePx / 3f,
                 Paint().apply {
                     color = Color.Black.copy(alpha = alpha).toArgb()
-                    textSize = size
+                    textSize = textSizePx
                     textAlign = Paint.Align.CENTER
                     style = Paint.Style.FILL_AND_STROKE
-                    strokeWidth = size / 12
+                    strokeWidth = textSizePx / 12f
                 }
             )
 
         }
     }
     if (gameStatus == GameStatus.Onboard) {
-        drawText("TETRIS", 80f)
+        drawText("TETRIS", brickSize * 2.2f)
     } else if (gameStatus == GameStatus.GameOver) {
-        drawText("GAME OVER", 60f)
+        drawText("GAME OVER", brickSize * 1.45f)
     }
 }
 

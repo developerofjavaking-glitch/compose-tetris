@@ -33,11 +33,11 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colors.background) {
 
                     val viewModel = viewModel<GameViewModel>()
-                    val viewState = viewModel.viewState.value
 
                     LaunchedEffect(key1 = Unit) {
                         while (isActive) {
-                            delay(650L - 55 * (viewState.level - 1))
+                            val currentLevel = viewModel.viewState.value.level
+                            delay((650L - 55L * (currentLevel - 1)).coerceAtLeast(100L))
                             viewModel.dispatch(Action.GameTick)
                         }
                     }

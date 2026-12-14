@@ -1,40 +1,41 @@
 package com.jetgame.tetris.ui
 
-import android.view.MotionEvent.*
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.forEachGesture
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jetgame.tetris.ui.theme.Purple200
 import com.jetgame.tetris.ui.theme.Purple500
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.ticker
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GameButton(
     modifier: Modifier = Modifier,
@@ -44,80 +45,82 @@ fun GameButton(
     content: @Composable (Modifier) -> Unit = {}
 ) {
     val backgroundShape = RoundedCornerShape(size / 2)
-    lateinit var ticker: ReceiveChannel<Unit>
-
     val coroutineScope = rememberCoroutineScope()
-    val pressedInteraction = remember { mutableStateOf<PressInteraction.Press?>(null) }
-    val interactionSource = MutableInteractionSource()
+    val currentOnClick by rememberUpdatedState(onClick)
+    val interactionSource = remember { MutableInteractionSource() }
+    val repeatJob = remember { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            repeatJob.value?.cancel()
+            repeatJob.value = null
+        }
+    }
+
+    val interactionModifier = if (autoInvokeWhenPressed) {
+        Modifier.pointerInput(Unit) {
+            forEachGesture {
+                awaitPointerEventScope {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    coroutineScope.launch {
+                        interactionSource.emit(press)
+                    }
+                    currentOnClick()
+                    repeatJob.value?.cancel()
+                    val job = coroutineScope.launch {
+                        delay(300L)
+                        while (isActive) {
+                            currentOnClick()
+                            delay(60L)
+                        }
+                    }
+                    repeatJob.value = job
+                    val up = waitForUpOrCancellation()
+                    job.cancel()
+                    repeatJob.value = null
+                    coroutineScope.launch {
+                        interactionSource.emit(
+                            if (up != null) PressInteraction.Release(press)
+                            else PressInteraction.Cancel(press)
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            currentOnClick()
+        }
+    }
 
     Box(
         modifier = modifier
-            .shadow(5.dp, shape = backgroundShape)
-            .size(size = size)
-            .clip(backgroundShape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Purple200,
-                        Purple500
-                    ),
-                    startY = 0f,
-                    endY = 80f
-                )
-            ).indication(interactionSource = interactionSource, indication = rememberRipple())
-            .run {
-                if (autoInvokeWhenPressed) {
-                    pointerInteropFilter {
-                        when (it.action) {
-                            ACTION_DOWN -> {
-                                coroutineScope.launch {
-                                    // Remove any old interactions if we didn't fire stop / cancel properly
-                                    pressedInteraction.value?.let { oldValue ->
-                                        val interaction = PressInteraction.Cancel(oldValue)
-                                        interactionSource.emit(interaction)
-                                        pressedInteraction.value = null
-                                    }
-                                    val interaction = PressInteraction.Press(Offset(50f, 50f))
-                                    interactionSource.emit(interaction)
-                                    pressedInteraction.value = interaction
-                                }
-
-
-                                ticker = ticker(initialDelayMillis = 300, delayMillis = 60)
-                                coroutineScope.launch {
-                                    ticker
-                                        .receiveAsFlow()
-                                        .collect { onClick() }
-                                }
-                            }
-                            ACTION_CANCEL, ACTION_UP -> {
-                                coroutineScope.launch {
-                                    pressedInteraction.value?.let {
-                                        val interaction = PressInteraction.Cancel(it)
-                                        interactionSource.emit(interaction)
-                                        pressedInteraction.value = null
-                                    }
-                                }
-                                ticker.cancel()
-                                if (it.action == ACTION_UP) {
-                                    onClick()
-                                }
-                            }
-                            else -> {
-                                if (it.action != ACTION_MOVE) {
-                                    ticker.cancel()
-                                }
-                                return@pointerInteropFilter false
-                            }
-                        }
-                        true
-                    }
-                } else {
-                    clickable { onClick() }
-                }
-            }
-
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .then(interactionModifier),
+        contentAlignment = Alignment.Center
     ) {
-        content(Modifier.align(Alignment.Center))
+        Box(
+            modifier = Modifier
+                .shadow(5.dp, shape = backgroundShape)
+                .size(size = size)
+                .clip(backgroundShape)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Purple200,
+                            Purple500
+                        ),
+                        startY = 0f,
+                        endY = 80f
+                    )
+                )
+                .indication(interactionSource = interactionSource, indication = rememberRipple())
+        ) {
+            content(Modifier.align(Alignment.Center))
+        }
     }
 }

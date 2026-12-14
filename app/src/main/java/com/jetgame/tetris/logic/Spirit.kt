@@ -15,6 +15,14 @@ data class Spirit(
         copy(offset = offset + Offset(step.first, step.second))
 
     fun rotate(): Spirit {
+        if (shape.isEmpty()) return this
+        val minX = shape.minOf { it.x }
+        val maxX = shape.maxOf { it.x }
+        val minY = shape.minOf { it.y }
+        val maxY = shape.maxOf { it.y }
+        // 2x2 square (O-tetromino) should stay stationary when rotated
+        if (maxX - minX == 1f && maxY - minY == 1f) return this
+
         val newShape = shape.toMutableList()
         for (i in shape.indices) {
             newShape[i] = Offset(shape[i].y, -shape[i].x)
@@ -47,7 +55,7 @@ val SpiritType = listOf(
     listOf(Offset(0, -1), Offset(0, 0), Offset(1, 0), Offset(1, 1)),//S
     listOf(Offset(0, -1), Offset(0, 0), Offset(0, 1), Offset(0, 2)),//I
     listOf(Offset(0, 1), Offset(0, 0), Offset(0, -1), Offset(1, 0)),//T
-    listOf(Offset(1, 0), Offset(0, 0), Offset(1, -1), Offset(0, -1)),//O
+    listOf(Offset(1, 1), Offset(0, 1), Offset(1, 0), Offset(0, 0)),//O
     listOf(Offset(0, -1), Offset(1, -1), Offset(1, 0), Offset(1, 1)),//L
     listOf(Offset(1, -1), Offset(0, -1), Offset(0, 0), Offset(0, 1))//J
 )
