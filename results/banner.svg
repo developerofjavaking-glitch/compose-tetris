@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 220" width="800" height="220" role="img" aria-label="Compose Tetris Animated Banner">
+  <defs>
+    <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7da3b"/>
+      <stop offset="100%" stop-color="#e3be12"/>
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a8b890"/>
+      <stop offset="100%" stop-color="#92a37a"/>
+    </linearGradient>
+    <style>
+      .title { font-family: 'Courier New', Courier, monospace; font-weight: 900; fill: #1a1f14; letter-spacing: 6px; }
+      .subtitle { font-family: 'Courier New', Courier, monospace; font-weight: 700; fill: #2c3522; letter-spacing: 2px; }
+      .lcd-grid { stroke: rgba(0, 0, 0, 0.08); stroke-width: 1; fill: none; }
+      .brick { fill: #1a1f14; stroke: #9ead86; stroke-width: 1.5; }
+      .ghost { fill: rgba(0, 0, 0, 0.14); }
+      @keyframes fallA {
+        0%   { transform: translateY(-60px); opacity: 0; }
+        15%  { opacity: 1; }
+        85%  { opacity: 1; }
+        100% { transform: translateY(150px); opacity: 0; }
+      }
+      @keyframes fallB {
+        0%   { transform: translateY(-80px); opacity: 0; }
+        20%  { opacity: 1; }
+        80%  { opacity: 1; }
+        100% { transform: translateY(155px); opacity: 0; }
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+      .piece-a { animation: fallA 4.5s linear infinite; }
+      .piece-b { animation: fallB 5.5s linear infinite 1.8s; }
+      .blink { animation: pulse 1.2s ease-in-out infinite; }
+    </style>
+    <clipPath id="lcdClip">
+      <rect x="28" y="24" width="744" height="172" rx="10" ry="10"/>
+    </clipPath>
+  </defs>
+
+  <!-- Handheld Console Body -->
+  <rect x="4" y="4" width="792" height="212" rx="20" ry="20" fill="url(#bodyGrad)" stroke="#1a1a1a" stroke-width="4"/>
+
+  <!-- Beveled Screen Frame -->
+  <rect x="20" y="16" width="760" height="188" rx="14" ry="14" fill="#222222"/>
+  <rect x="28" y="24" width="744" height="172" rx="10" ry="10" fill="url(#screenGrad)"/>
+
+  <!-- LCD Matrix Pattern & Animated Falling Tetrominoes -->
+  <g clip-path="url(#lcdClip)">
+    <!-- Subtle matrix grid on left -->
+    <g opacity="0.5">
+      <rect x="48" y="40" width="22" height="22" class="ghost"/>
+      <rect x="74" y="40" width="22" height="22" class="ghost"/>
+      <rect x="100" y="40" width="22" height="22" class="ghost"/>
+      <rect x="48" y="66" width="22" height="22" class="ghost"/>
+      <rect x="74" y="66" width="22" height="22" class="ghost"/>
+      <rect x="100" y="66" width="22" height="22" class="ghost"/>
+      <rect x="48" y="92" width="22" height="22" class="ghost"/>
+      <rect x="74" y="92" width="22" height="22" class="ghost"/>
+      <rect x="100" y="92" width="22" height="22" class="ghost"/>
+      <rect x="48" y="118" width="22" height="22" class="ghost"/>
+      <rect x="74" y="118" width="22" height="22" class="ghost"/>
+      <rect x="100" y="118" width="22" height="22" class="ghost"/>
+      <rect x="48" y="144" width="22" height="22" class="ghost"/>
+      <rect x="74" y="144" width="22" height="22" class="ghost"/>
+      <rect x="100" y="144" width="22" height="22" class="ghost"/>
+    </g>
+
+    <!-- Animated T-piece on left -->
+    <g class="piece-a">
+      <rect x="48" y="34" width="22" height="22" class="brick"/>
+      <rect x="74" y="34" width="22" height="22" class="brick"/>
+      <rect x="100" y="34" width="22" height="22" class="brick"/>
+      <rect x="74" y="60" width="22" height="22" class="brick"/>
+    </g>
+
+    <!-- Animated L-piece on right -->
+    <g class="piece-b">
+      <rect x="668" y="34" width="22" height="22" class="brick"/>
+      <rect x="668" y="60" width="22" height="22" class="brick"/>
+      <rect x="668" y="86" width="22" height="22" class="brick"/>
+      <rect x="694" y="86" width="22" height="22" class="brick"/>
+    </g>
+
+    <!-- Stacked bottom bricks on right -->
+    <rect x="642" y="164" width="22" height="22" class="brick"/>
+    <rect x="668" y="164" width="22" height="22" class="brick"/>
+    <rect x="694" y="164" width="22" height="22" class="brick"/>
+    <rect x="720" y="164" width="22" height="22" class="brick"/>
+    <rect x="694" y="138" width="22" height="22" class="brick"/>
+    <rect x="720" y="138" width="22" height="22" class="brick"/>
+  </g>
+
+  <!-- Center Title -->
+  <text x="400" y="96" text-anchor="middle" font-size="40" class="title">COMPOSE TETRIS</text>
+  <text x="400" y="130" text-anchor="middle" font-size="16" class="subtitle">RETRO BRICK GAME IN JETPACK COMPOSE</text>
+  <text x="400" y="164" text-anchor="middle" font-size="13" class="subtitle blink">PRESS START TO PLAY</text>
+</svg>
